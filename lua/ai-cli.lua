@@ -1,6 +1,5 @@
 local SESSION_VAR = "ai_cli_session"
 local BASE_NAME = "AI_CLI"
-local ns = vim.api.nvim_create_namespace("ai_cli_prompt")
 
 local function ai_command()
   local cmd = vim.fn.getenv("NVIM_AI_CLI_COMMAND")
@@ -32,13 +31,19 @@ local function session_index(buf)
   return nil
 end
 
-local function find_win_in_tab()
+local function find_wins_in_tab()
+  local wins = {}
   for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
-    local buf = vim.api.nvim_win_get_buf(win)
-    if session_index(buf) then
-      return win
+    if session_index(vim.api.nvim_win_get_buf(win)) then
+      table.insert(wins, win)
     end
   end
+  return wins
+end
+
+local function job_running(buf)
+  local ok, chan = pcall(function() return vim.bo[buf].channel end)
+  return ok and chan > 0 and vim.fn.jobwait({ chan }, 0)[1] == -1
 end
 
 local function find_session_buf(wanted)
@@ -89,120 +94,52 @@ end
 
 local function open_default_session(direction)
   local buf = find_session_buf(1)
-  if buf and vim.api.nvim_buf_is_valid(buf) then
+  if buf and job_running(buf) then
     vim.cmd(split_cmd(direction))
     vim.api.nvim_set_current_buf(buf)
     vim.cmd("startinsert")
   else
+    if buf then
+      pcall(vim.api.nvim_buf_delete, buf, { force = true })
+    end
     open_session(1, direction)
   end
 end
 
-local QUESTION = "New Claude session?"
-
-local function button_line(choice)
-  local yes = choice == "yes" and "[ Yes ]" or "  Yes  "
-  local no = choice == "no" and "[ No ]" or "  No  "
-  return "  " .. yes .. "    " .. no .. "  "
-end
-
-local function confirm(on_choice)
-  local buf = vim.api.nvim_create_buf(false, true)
-  local choice = "yes"
-
-  local width = math.max(vim.fn.strdisplaywidth(QUESTION), vim.fn.strdisplaywidth(button_line("no"))) + 2
-
-  local win = vim.api.nvim_open_win(buf, true, {
-    relative = "cursor",
-    row = 1,
-    col = 0,
-    width = width,
-    height = 2,
-    style = "minimal",
-    border = "rounded",
-    noautocmd = true,
-  })
-
-  vim.wo[win].winhighlight = "Normal:NormalFloat,FloatBorder:FloatBorder"
-  vim.bo[buf].bufhidden = "wipe"
-
-  local function render()
-    local line = button_line(choice)
-    vim.bo[buf].modifiable = true
-    vim.api.nvim_buf_set_lines(buf, 0, -1, false, { " " .. QUESTION, line })
-    vim.bo[buf].modifiable = false
-
-    vim.api.nvim_buf_clear_namespace(buf, ns, 0, -1)
-    local target = choice == "yes" and "[ Yes ]" or "[ No ]"
-    local start = line:find(target, 1, true)
-    if start then
-      vim.api.nvim_buf_set_extmark(buf, ns, 1, start - 1, {
-        end_col = start - 1 + #target,
-        hl_group = "PmenuSel",
-      })
-    end
+local function pick_session_win(wins)
+  local set = {}
+  for _, win in ipairs(wins) do
+    set[win] = true
   end
-
-  local closed = false
-  local function close(result)
-    if closed then
-      return
-    end
-    closed = true
-    if vim.api.nvim_win_is_valid(win) then
-      vim.api.nvim_win_close(win, true)
-    end
-    on_choice(result)
-  end
-
-  local function map(keys, fn)
-    for _, key in ipairs(keys) do
-      vim.keymap.set("n", key, fn, { buffer = buf, nowait = true, silent = true })
-    end
-  end
-
-  local function toggle()
-    choice = choice == "yes" and "no" or "yes"
-    render()
-  end
-
-  map({ "<Tab>", "<S-Tab>", "h", "l", "<Left>", "<Right>" }, toggle)
-  map({ "y", "Y" }, function() close("yes") end)
-  map({ "n", "N" }, function() close("no") end)
-  map({ "<CR>", "<Space>" }, function() close(choice) end)
-  map({ "<Esc>", "q" }, function() close("no") end)
-
-  vim.api.nvim_create_autocmd("WinLeave", {
-    buffer = buf,
-    once = true,
-    callback = function()
-      vim.schedule(function() close("no") end)
+  return require("window-picker").pick_window({
+    filter_func = function(win_ids)
+      return vim.tbl_filter(function(win) return set[win] end, win_ids)
     end,
   })
-
-  render()
 end
 
 local function ai_cli_command(direction, force_new)
-  local win = find_win_in_tab()
-
   if force_new then
     open_session(next_session_index(), direction)
     return
   end
 
-  if not win then
+  local wins = find_wins_in_tab()
+
+  if #wins == 0 then
     open_default_session(direction)
     return
   end
 
-  confirm(function(result)
-    if result == "yes" then
-      open_session(next_session_index(), direction)
-    elseif vim.api.nvim_win_is_valid(win) then
-      focus_terminal(win)
-    end
-  end)
+  if #wins == 1 then
+    focus_terminal(wins[1])
+    return
+  end
+
+  local win = pick_session_win(wins)
+  if win and vim.api.nvim_win_is_valid(win) then
+    focus_terminal(win)
+  end
 end
 
 vim.api.nvim_create_user_command('AiCli', function(opts)
@@ -224,3 +161,11 @@ map("<leader>3h", "left", true)
 map("<leader>3l", "right", true)
 map("<leader>3k", "up", true)
 map("<leader>3j", "down", true)
+map("<leader>aih", "left", true)
+map("<leader>ail", "right", true)
+map("<leader>aik", "up", true)
+map("<leader>aij", "down", true)
+map("<leader>nch", "left", true)
+map("<leader>ncl", "right", true)
+map("<leader>nck", "up", true)
+map("<leader>ncj", "down", true)
