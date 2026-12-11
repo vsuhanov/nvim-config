@@ -106,12 +106,6 @@ local function wait_for_pr_buffer(bufnr, tries, cb)
   end, 200)
 end
 
-local function find_tab(session)
-  if session.tab and vim.api.nvim_tabpage_is_valid(session.tab) then
-    return session.tab
-  end
-end
-
 local function review_tab(session)
   for tab, review in pairs(require("octo.reviews").reviews) do
     local pr = review.pull_request
@@ -123,21 +117,37 @@ local function review_tab(session)
   end
 end
 
-local function open_ui(session, cwd)
-  local tab = find_tab(session)
-  if tab then
-    local open_review = review_tab(session)
-    if open_review then
-      vim.api.nvim_set_current_tabpage(open_review)
-      return
+local function adopt_review_tab(session, pr_tab, cwd, tries)
+  local tab = review_tab(session)
+  if not tab then
+    if tries > 0 then
+      vim.defer_fn(function()
+        adopt_review_tab(session, pr_tab, cwd, tries - 1)
+      end, 200)
     end
+    return
+  end
+  session.tab = tab
+  if cwd and cwd ~= "" then
+    local current = vim.api.nvim_get_current_tabpage()
     vim.api.nvim_set_current_tabpage(tab)
-    require("octo.reviews").start_or_resume_review()
-    patch_review_class(100)
+    vim.cmd("tcd " .. vim.fn.fnameescape(cwd))
+    vim.api.nvim_set_current_tabpage(current)
+  end
+  if pr_tab ~= tab and vim.api.nvim_tabpage_is_valid(pr_tab) then
+    vim.cmd("tabclose " .. vim.api.nvim_tabpage_get_number(pr_tab))
+  end
+  vim.api.nvim_set_current_tabpage(tab)
+end
+
+local function open_ui(session, cwd)
+  local tab = review_tab(session)
+  if tab then
+    vim.api.nvim_set_current_tabpage(tab)
     return
   end
   vim.cmd("tabnew")
-  session.tab = vim.api.nvim_get_current_tabpage()
+  local pr_tab = vim.api.nvim_get_current_tabpage()
   if cwd and cwd ~= "" then
     vim.cmd("tcd " .. vim.fn.fnameescape(cwd))
   end
@@ -149,6 +159,7 @@ local function open_ui(session, cwd)
     end
     require("octo.reviews").start_or_resume_review()
     patch_review_class(100)
+    adopt_review_tab(session, pr_tab, cwd, 150)
   end)
 end
 
