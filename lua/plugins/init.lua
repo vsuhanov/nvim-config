@@ -37,6 +37,9 @@ require("lazy").setup({
     path = "~/projects",
     fallback = true,
   },
+  change_detection = {
+    notify = false,
+  },
   ui = {
     notify = false,
   },
