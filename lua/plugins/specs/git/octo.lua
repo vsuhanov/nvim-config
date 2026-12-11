@@ -1,6 +1,5 @@
 return {
   "vsuhanov/octo.nvim",
-  dev = true,
   cmd = "Octo",
   dependencies = {
     "nvim-lua/plenary.nvim",

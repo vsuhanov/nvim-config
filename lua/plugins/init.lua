@@ -33,10 +33,6 @@ require("lazy").setup({
   defaults = {
     lazy = false,
   },
-  dev = {
-    path = "~/projects",
-    fallback = true,
-  },
   change_detection = {
     notify = false,
   },
