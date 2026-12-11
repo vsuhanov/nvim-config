@@ -20,6 +20,9 @@ return {
           size = 30,
         },
       },
+      pull_requests = {
+        open_in_review = true,
+      },
       file_panel = {
         position = "left",
         width = 55,
