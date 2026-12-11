@@ -110,7 +110,7 @@ local function review_tab(session)
   for tab, review in pairs(require("octo.reviews").reviews) do
     local pr = review.pull_request
     local handle = tonumber(tab)
-    if session.url:match("/" .. pr.owner .. "/" .. pr.name .. "/pull/" .. pr.number .. "$")
+    if key_from_url(session.url) == pr_key(pr.owner, pr.name, pr.number)
       and handle and vim.api.nvim_tabpage_is_valid(handle) then
       return handle
     end
