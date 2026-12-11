@@ -16,13 +16,13 @@ return {
         thread_window = "float",
         conversation = {
           enabled = true,
-          position = "right",
-          size = 90,
+          position = "files",
+          size = 30,
         },
       },
       file_panel = {
         position = "left",
-        width = 40,
+        width = 55,
       },
       mappings = {
         review_diff = {
