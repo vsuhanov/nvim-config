@@ -34,11 +34,14 @@ function _G.Tabline()
     if ok and type(name) == "string" and name ~= "" then
       s = s .. " " .. i .. " " .. name .. " "
     else
-      local wins = vim.api.nvim_tabpage_list_wins(tab)
       local buf_name = ""
+      local octo_reviews = package.loaded["octo.reviews"]
+      local review = octo_reviews and octo_reviews.reviews[tostring(tab)]
 
-      if #wins > 0 then
-        local buf = vim.api.nvim_win_get_buf(wins[1])
+      if review then
+        buf_name = "PR #" .. review.pull_request.number
+      else
+        local buf = vim.api.nvim_win_get_buf(vim.api.nvim_tabpage_get_win(tab))
 
         if vim.bo[buf].buftype == "terminal" then
           buf_name = "term"
