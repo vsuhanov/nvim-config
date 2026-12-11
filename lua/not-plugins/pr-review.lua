@@ -1,6 +1,7 @@
 local M = {}
 
-local sessions = {}
+_G.__pr_review_sessions = _G.__pr_review_sessions or {}
+local sessions = _G.__pr_review_sessions
 
 local function pr_key(owner, name, number)
   return string.format("%s/%s#%s", owner, name, number)
@@ -111,10 +112,28 @@ local function find_tab(session)
   end
 end
 
+local function review_tab(session)
+  for tab, review in pairs(require("octo.reviews").reviews) do
+    local pr = review.pull_request
+    local handle = tonumber(tab)
+    if session.url:match("/" .. pr.owner .. "/" .. pr.name .. "/pull/" .. pr.number .. "$")
+      and handle and vim.api.nvim_tabpage_is_valid(handle) then
+      return handle
+    end
+  end
+end
+
 local function open_ui(session, cwd)
   local tab = find_tab(session)
   if tab then
+    local open_review = review_tab(session)
+    if open_review then
+      vim.api.nvim_set_current_tabpage(open_review)
+      return
+    end
     vim.api.nvim_set_current_tabpage(tab)
+    require("octo.reviews").start_or_resume_review()
+    patch_review_class(100)
     return
   end
   vim.cmd("tabnew")
